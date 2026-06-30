@@ -68,8 +68,8 @@ function buildFinalArticlePrompt({ articleTheme, keywords, role, themes, promptD
 
     return [
         "Tu dois rediger un texte final pret a copier-coller pour un article de blog.",
-        "Respecte strictement le role editorial choisi par l'utilisateur.tu dois l'incarné dans ta redaction et adapter le style d'ecriture en consequence.",
-        "Respecte aussi les consignes additionnelles dans promptDirection quand elles existent et qu'elles ne contredisent pas les contraintes de sortie.",
+        "Respecte strictement le role editorial choisi par l'utilisateur.tu dois l'incarné dans ta redaction et adapter le style d'ecriture en consequence. Lors de ta rédaction tu dois utiliser la méthode EEAT pour renforcer la crédibilité de l'article en plus d'écrire une phrase d'accroche au tout début de l'article.",
+        "Respecte aussi les consignes additionnelles dans promptDirection quand elles existent et qu'elles ne contredisent pas les contraintes de sortie.il faut que chaque partie de l'article soit en lien avec le theme global de l'article et que les sous-themes soient developpés de manière cohérente et logique.",
         "Tu dois comprendre la direction de chaque theme grace a son titre et surtout sa description.",
         "Tu dois developper les themes fournis dans le tableau JSON, sans repartir sur une generation de nouveaux sous-themes.",
         "Integre naturellement les mots-cles fournis quand ils sont pertinents. Ne les liste pas artificiellement.",

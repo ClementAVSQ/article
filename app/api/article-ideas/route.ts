@@ -40,7 +40,7 @@ function buildArticleIdeasPrompt(subject: string) {
     return [
         `Nous sommes le ${date.toLocaleDateString("fr-FR")}.`,
         "Tu es un agent SEO.",
-        "Tu dois donner 5 idees d'article sur des enjeux recents par rapport au sujet recu.",
+        "Tu dois donner 5 idees d'article sur des enjeux actuels par rapport au sujet recu.",
         "Pour chaque idee d'article, tu dois retourner exactement 20 mots-cles SEO uniques, ni moins ni plus.",
         "Chaque tableau keywords doit donc contenir 20 strings.",
         "Retourne un JSON et rien d'autre.",
