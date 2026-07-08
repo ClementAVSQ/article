@@ -1,4 +1,5 @@
 import type { SousTheme } from "./sous_themes";
+import { loadWritingStyleReference } from "./writing_style";
 
 export type FinalArticleSource = {
     title: string;
@@ -53,7 +54,14 @@ function extractOutputText(data: OpenAIResponseData) {
     );
 }
 
-function buildFinalArticlePrompt({ articleTheme, keywords, role, themes, promptDirection }: GenerateFinalArticleInput) {
+function buildFinalArticlePrompt({
+    articleTheme,
+    keywords,
+    role,
+    themes,
+    promptDirection,
+    writingStyleReference,
+}: GenerateFinalArticleInput & { writingStyleReference?: string | null }) {
     const contextJson = JSON.stringify(
         {
             articleTheme,
@@ -72,6 +80,13 @@ function buildFinalArticlePrompt({ articleTheme, keywords, role, themes, promptD
         "Respecte aussi les consignes additionnelles dans promptDirection quand elles existent et qu'elles ne contredisent pas les contraintes de sortie.il faut que chaque partie de l'article soit en lien avec le theme global de l'article et que les sous-themes soient developpés de manière cohérente et logique.",
         "Tu dois comprendre la direction de chaque theme grace a son titre et surtout sa description.",
         "Tu dois developper les themes fournis dans le tableau JSON, sans repartir sur une generation de nouveaux sous-themes.",
+        writingStyleReference
+            ? [
+                  "Référence de style d'écriture à suivre absolument:",
+                  writingStyleReference,
+                  "Tu dois imiter ce style, sans le copier mot à mot, en gardant le ton, le rythme et les formulations générales.",
+              ].join("\n")
+            : "Aucun fichier de style d'écriture n'a été trouvé.",
         "Integre naturellement les mots-cles fournis quand ils sont pertinents. Ne les liste pas artificiellement.",
         "Le rendu doit etre coherent avec le theme global de l'article et avec l'intention des descriptions.",
         "Le texte doit etre explicite, concret et directement publiable.",
@@ -93,6 +108,7 @@ function buildFinalArticlePrompt({ articleTheme, keywords, role, themes, promptD
 }
 
 export async function generateFinalArticle(input: GenerateFinalArticleInput) {
+    const writingStyleReference = await loadWritingStyleReference();
     const apiKey =
         process.env.OPENAI_API_KEY ??
         process.env.CHATGPT_KEY ??
@@ -116,7 +132,7 @@ export async function generateFinalArticle(input: GenerateFinalArticleInput) {
             },
             body: JSON.stringify({
                 model: process.env.OPENAI_MODEL ?? process.env.NEXT_PUBLIC_OPENAI_MODEL ?? "gpt-5-mini",
-                input: buildFinalArticlePrompt(input),
+                input: buildFinalArticlePrompt({ ...input, writingStyleReference }),
                 tools: [
                     {
                         type: "web_search",

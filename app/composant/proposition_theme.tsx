@@ -16,6 +16,7 @@ export default function PropositionTheme({ title, keywords }: PropositionThemePr
     const [localKeywords, setLocalKeywords] = useState<string[]>(keywords);
     const [expanded, setExpanded] = useState(false);
     const [newKeyword, setNewKeyword] = useState("");
+    const [isOpeningArticle, setIsOpeningArticle] = useState(false);
 
     const visibleKeywords = expanded ? localKeywords : localKeywords.slice(0, VISIBLE_KEYWORDS_COUNT);
     const canToggle = localKeywords.length > VISIBLE_KEYWORDS_COUNT;
@@ -39,6 +40,9 @@ export default function PropositionTheme({ title, keywords }: PropositionThemePr
     };
 
     const goToArticle = () => {
+        if (isOpeningArticle) return;
+
+        setIsOpeningArticle(true);
         const params = new URLSearchParams();
 
         params.set("title", title);
@@ -50,19 +54,27 @@ export default function PropositionTheme({ title, keywords }: PropositionThemePr
             }
         });
 
-        router.push(`/article_creator?${params.toString()}`);
+        window.setTimeout(() => {
+            router.push(`/article_creator?${params.toString()}`);
+        }, 220);
     };
 
     return (
-        <div className="proposition-theme">
+        <div className={`proposition-theme ${isOpeningArticle ? "opening" : ""}`}>
             <div className="proposition-theme-header">
-                <h2 style={{ width: "100%" }} onClick={goToArticle}>
+                <h2
+                    style={{ width: "100%" }}
+                    onClick={goToArticle}
+                    aria-busy={isOpeningArticle}
+                    className={isOpeningArticle ? "proposition-theme-title opening" : "proposition-theme-title"}
+                >
                     {title}
                 </h2>
                 {canToggle && (
                     <button
                         type="button"
                         className={`keyword-toggle ${expanded ? "expanded" : ""}`}
+                        disabled={isOpeningArticle}
                         onClick={() => setExpanded((prev) => !prev)}
                     >
                         <span>{expanded ? "Masquer les mots-cles" : `Voir tous les mots-cles (${remainingCount})`}</span>
@@ -86,12 +98,20 @@ export default function PropositionTheme({ title, keywords }: PropositionThemePr
                     className="keyword-add-input"
                     value={newKeyword}
                     onChange={(event) => setNewKeyword(event.target.value)}
+                    disabled={isOpeningArticle}
                     placeholder="Ajouter un mot clé"
                 />
-                <button className="keyword-add-button" type="submit" disabled={!newKeyword.trim()}>
+                <button className="keyword-add-button" type="submit" disabled={isOpeningArticle || !newKeyword.trim()}>
                     Ajouter
                 </button>
             </form>
+            {isOpeningArticle && (
+                <div className="proposition-theme-loader" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                </div>
+            )}
         </div>
     );
 }

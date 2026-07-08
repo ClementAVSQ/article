@@ -11,6 +11,7 @@ type InputProps = {
 export default function Input({ onsubmit, text }: InputProps) {
     const [value, setValue] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const statusText = isSubmitting ? "Envoi en cours..." : text;
 
     const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
         setValue(e.target.value);
@@ -32,18 +33,27 @@ export default function Input({ onsubmit, text }: InputProps) {
     };
     return (
         <form className="chat-form" onSubmit={handleSubmit}>
-            <div className="chat-box">
+            <div className={`chat-box ${isSubmitting ? "submitting" : ""}`}>
                 <input
                     className="chat-hidden-input"
                     type="text"
                     value={value}
                     onChange={handleChange}
+                    aria-busy={isSubmitting}
+                    disabled={isSubmitting}
                 />
-                <div className="chat-text">
-                    {value || text}
+                <div className="chat-text" aria-live="polite">
+                    {value || statusText}
                 </div>
-                <button className="chat-send" type="submit" disabled={isSubmitting}>
-                    {isSubmitting ? "Envoi..." : "Envoyer"}
+                <button className="chat-send" type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+                    <span className="chat-send-label">{isSubmitting ? "Envoi..." : "Envoyer"}</span>
+                    {isSubmitting && (
+                        <span className="chat-send-loader" aria-hidden="true">
+                            <span />
+                            <span />
+                            <span />
+                        </span>
+                    )}
                 </button>
             </div>
         </form>
