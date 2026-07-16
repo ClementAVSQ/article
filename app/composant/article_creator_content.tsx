@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import type { FinalArticle } from "../lib/final_article";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { FinalArticle, FinalArticleSource } from "../lib/final_article";
 import type { SousTheme } from "../lib/sous_themes";
 import Chips from "./chips";
 import Input from "./input";
@@ -20,6 +20,7 @@ type ThemeItem = SousTheme & {
 };
 
 const VISIBLE_KEYWORDS_COUNT = 10;
+const ARTICLE_CREATOR_STORAGE_KEY = "article-creator-state";
 
 function createThemeItems(subThemes: SousTheme[], source: string): ThemeItem[] {
     return subThemes.map((subTheme, index) => ({
@@ -28,12 +29,122 @@ function createThemeItems(subThemes: SousTheme[], source: string): ThemeItem[] {
     }));
 }
 
+function createArticleCreatorStorageId(title: string, keywords: string[]) {
+    return [title.trim().toLowerCase(), ...keywords.map((keyword) => keyword.trim().toLowerCase())].join("::");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+function isSousTheme(value: unknown): value is SousTheme {
+    return isRecord(value) && typeof value.title === "string" && typeof value.description === "string";
+}
+
+function isFinalArticleSource(value: unknown): value is FinalArticleSource {
+    return (
+        isRecord(value) &&
+        typeof value.title === "string" &&
+        typeof value.url === "string" &&
+        typeof value.usedFor === "string"
+    );
+}
+
+function isFinalArticle(value: unknown): value is FinalArticle {
+    return (
+        isRecord(value) &&
+        typeof value.copyPasteText === "string" &&
+        Array.isArray(value.sources) &&
+        value.sources.every(isFinalArticleSource)
+    );
+}
+
+type PersistedArticleCreatorEntry = {
+    title: string;
+    keywords: string[];
+    subThemes: SousTheme[];
+    selectedRole: string;
+    finalArticle: FinalArticle | null;
+};
+
+type PersistedArticleCreatorState = {
+    entries: Record<string, PersistedArticleCreatorEntry>;
+};
+
+function isPersistedArticleCreatorEntry(value: unknown): value is PersistedArticleCreatorEntry {
+    return (
+        isRecord(value) &&
+        typeof value.title === "string" &&
+        Array.isArray(value.keywords) &&
+        value.keywords.every((keyword) => typeof keyword === "string") &&
+        Array.isArray(value.subThemes) &&
+        value.subThemes.every(isSousTheme) &&
+        typeof value.selectedRole === "string" &&
+        (value.finalArticle === null || isFinalArticle(value.finalArticle))
+    );
+}
+
+function readPersistedArticleCreatorState() {
+    if (typeof window === "undefined") {
+        return { entries: {} } satisfies PersistedArticleCreatorState;
+    }
+
+    const rawState = window.localStorage.getItem(ARTICLE_CREATOR_STORAGE_KEY);
+
+    if (!rawState) {
+        return { entries: {} } satisfies PersistedArticleCreatorState;
+    }
+
+    try {
+        const parsedState: unknown = JSON.parse(rawState);
+
+        if (!isRecord(parsedState) || !isRecord(parsedState.entries)) {
+            window.localStorage.removeItem(ARTICLE_CREATOR_STORAGE_KEY);
+            return { entries: {} } satisfies PersistedArticleCreatorState;
+        }
+
+        const entries = Object.entries(parsedState.entries).reduce<Record<string, PersistedArticleCreatorEntry>>(
+            (currentEntries, [key, entry]) => {
+                if (isPersistedArticleCreatorEntry(entry)) {
+                    currentEntries[key] = entry;
+                }
+
+                return currentEntries;
+            },
+            {}
+        );
+
+        return { entries } satisfies PersistedArticleCreatorState;
+    } catch (error) {
+        console.error("Impossible de relire l'etat local de l'article.", error);
+        window.localStorage.removeItem(ARTICLE_CREATOR_STORAGE_KEY);
+        return { entries: {} } satisfies PersistedArticleCreatorState;
+    }
+}
+
+function readPersistedArticleCreatorEntry(storageId: string) {
+    return readPersistedArticleCreatorState().entries[storageId] ?? null;
+}
+
+function writePersistedArticleCreatorEntry(storageId: string, entry: PersistedArticleCreatorEntry) {
+    if (typeof window === "undefined") {
+        return;
+    }
+
+    const persistedState = readPersistedArticleCreatorState();
+
+    persistedState.entries[storageId] = entry;
+    window.localStorage.setItem(ARTICLE_CREATOR_STORAGE_KEY, JSON.stringify(persistedState));
+}
+
 export default function ArticleCreatorContent({
     title,
     keywords,
     subThemes,
     subThemesError,
 }: ArticleCreatorContentProps) {
+    const articleStorageId = createArticleCreatorStorageId(title, keywords);
+    const hasRestoredPersistedStateRef = useRef(false);
     const [showAllKeywords, setShowAllKeywords] = useState(false);
     const [themeItems, setThemeItems] = useState<ThemeItem[]>(() =>
         createThemeItems(subThemes, "initial")
@@ -47,6 +158,46 @@ export default function ArticleCreatorContent({
     const [finalArticle, setFinalArticle] = useState<FinalArticle | null>(null);
     const visibleKeywords = showAllKeywords ? keywords : keywords.slice(0, VISIBLE_KEYWORDS_COUNT);
     const hiddenKeywordsCount = Math.max(keywords.length - VISIBLE_KEYWORDS_COUNT, 0);
+
+    useLayoutEffect(() => {
+        hasRestoredPersistedStateRef.current = false;
+
+        const persistedEntry = readPersistedArticleCreatorEntry(articleStorageId);
+
+        hasRestoredPersistedStateRef.current = true;
+
+        if (persistedEntry) {
+            setThemeItems(createThemeItems(persistedEntry.subThemes, "stored"));
+            setSelectedRole(persistedEntry.selectedRole);
+            setFinalArticle(persistedEntry.finalArticle);
+            return;
+        }
+
+        writePersistedArticleCreatorEntry(articleStorageId, {
+            title,
+            keywords,
+            subThemes,
+            selectedRole: "",
+            finalArticle: null,
+        });
+    }, [articleStorageId, keywords, subThemes, title]);
+
+    useEffect(() => {
+        if (!hasRestoredPersistedStateRef.current) {
+            return;
+        }
+
+        writePersistedArticleCreatorEntry(articleStorageId, {
+            title,
+            keywords,
+            subThemes: themeItems.map(({ title: themeTitle, description }) => ({
+                title: themeTitle,
+                description,
+            })),
+            selectedRole,
+            finalArticle,
+        });
+    }, [articleStorageId, finalArticle, keywords, selectedRole, themeItems, title]);
 
     const handleRemoveSubTheme = (idToRemove: string) => {
         setThemeItems((currentThemeItems) =>

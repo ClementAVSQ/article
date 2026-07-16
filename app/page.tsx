@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import "./globals.css";
 import Input from "./composant/input";
 import PropositionTheme from "./composant/proposition_theme";
@@ -15,16 +15,71 @@ type SeoArticleIdeasResponse = {
   error?: string;
 };
 
+const ARTICLE_IDEAS_STORAGE_KEY = "article-ideas-results";
+
+function isArticleIdea(value: unknown): value is ArticleIdea {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const candidate = value as { title?: unknown; keywords?: unknown };
+
+  return (
+    typeof candidate.title === "string" &&
+    Array.isArray(candidate.keywords) &&
+    candidate.keywords.every((keyword) => typeof keyword === "string")
+  );
+}
+
+function isPersistedArticleIdeasResponse(value: unknown): value is SeoArticleIdeasResponse {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const candidate = value as { results?: unknown; error?: unknown };
+
+  return (
+    Array.isArray(candidate.results) &&
+    candidate.results.every(isArticleIdea) &&
+    (candidate.error === undefined || typeof candidate.error === "string")
+  );
+}
+
+function readStoredArticleIdeas(): SeoArticleIdeasResponse | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  const storedResults = window.localStorage.getItem(ARTICLE_IDEAS_STORAGE_KEY);
+
+  if (!storedResults) {
+    return null;
+  }
+
+  try {
+    const parsedResults: unknown = JSON.parse(storedResults);
+
+    if (!isPersistedArticleIdeasResponse(parsedResults)) {
+      console.error("Format localStorage invalide pour les propositions d'article.");
+      window.localStorage.removeItem(ARTICLE_IDEAS_STORAGE_KEY);
+      return null;
+    }
+
+    return parsedResults;
+  } catch (error) {
+    console.error("Impossible de relire les propositions d'article stockees.", error);
+    window.localStorage.removeItem(ARTICLE_IDEAS_STORAGE_KEY);
+    return null;
+  }
+}
 
 export default function Home() {
-
-
   const word = ["articles", "mots clefs", "idées", "inspirations"];
   const [index, setIndex] = useState(0);
-  const [results, setResults] = useState<ArticleIdea[]>([]);
   const [response, setResponse] = useState<SeoArticleIdeasResponse | null>(null);
   const [isVisible, setIsVisible] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const results = response?.results ?? [];
 
 
   useEffect(() => {
@@ -38,6 +93,14 @@ export default function Home() {
 
     return () => clearInterval(interval);
   }, [word.length]);
+
+  useLayoutEffect(() => {
+    const storedIdeas = readStoredArticleIdeas();
+
+    if (storedIdeas) {
+      setResponse(storedIdeas);
+    }
+  }, []);
 
   const handleSearch = async (value: string) => {
     setErrorMessage(null);
@@ -61,7 +124,7 @@ export default function Home() {
 
       console.log(parsedResponse);
       setResponse(parsedResponse);
-      setResults(parsedResponse.results);
+      window.localStorage.setItem(ARTICLE_IDEAS_STORAGE_KEY, JSON.stringify(parsedResponse));
     } catch (error) {
       console.error("Erreur pendant la recherche:", error);
       setErrorMessage(error instanceof Error ? error.message : "Impossible de generer les idees.");
